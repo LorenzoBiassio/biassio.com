@@ -1,133 +1,176 @@
 package api
 
 import (
-	"database/sql"
 	"encoding/json"
 	"log"
+	"mime"
 	"net/http"
+	"os"
+	"path/filepath"
+	"portfolio/backend/database"
+	"portfolio/backend/manifest"
 	"portfolio/backend/models"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 )
 
-type Server struct {
-	DB *sql.DB
+func init() {
+	// Ensure .wasm files are served with the standard MIME type on every OS.
+	_ = mime.AddExtensionType(".wasm", "application/wasm")
 }
 
-// respondWithError sends a JSON error response.
+// Server wires HTTP handlers to the manifest store, SQLite manager, and static directories.
+type Server struct {
+	Manifest  *manifest.Store
+	DB        *database.Manager
+	DemosDir  string
+	StaticDir string
+}
+
 func respondWithError(w http.ResponseWriter, code int, message string) {
 	respondWithJSON(w, code, map[string]string{"error": message})
 }
 
-// respondWithJSON sends a JSON response.
-func respondWithJSON(w http.ResponseWriter, code int, payload interface{}) {
+func respondWithJSON(w http.ResponseWriter, code int, payload any) {
 	response, err := json.Marshal(payload)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Failed to marshal JSON response")
+		log.Printf("Failed to marshal JSON response: %v", err)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"error":"internal server error"}`))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	w.Write(response)
+	_, _ = w.Write(response)
 }
 
-func (s *Server) GetAllProjects(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.DB.Query("SELECT id, title, description, technologies, project_url, image_url FROM projects")
-	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Failed to query projects")
+func (s *Server) HealthCheck(w http.ResponseWriter, _ *http.Request) {
+	respondWithJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) GetSite(w http.ResponseWriter, _ *http.Request) {
+	respondWithJSON(w, http.StatusOK, s.Manifest.Site())
+}
+
+func (s *Server) GetAllProjects(w http.ResponseWriter, _ *http.Request) {
+	respondWithJSON(w, http.StatusOK, s.Manifest.Projects())
+}
+
+func (s *Server) GetProjectBySlug(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	project, ok := s.Manifest.ProjectBySlug(slug)
+	if !ok {
+		respondWithError(w, http.StatusNotFound, "Project not found")
 		return
 	}
-	defer rows.Close()
-
-	projects := []models.Project{}
-	for rows.Next() {
-		var p models.Project
-		var technologies string
-		if err := rows.Scan(&p.ID, &p.Title, &p.Description, &technologies, &p.ProjectURL, &p.ImageURL); err != nil {
-			respondWithError(w, http.StatusInternalServerError, "Failed to scan project")
-			return
-		}
-		p.Technologies = technologies // Keep it as a single string for now
-		projects = append(projects, p)
-	}
-
-	respondWithJSON(w, http.StatusOK, projects)
+	respondWithJSON(w, http.StatusOK, project)
 }
 
-func (s *Server) GetProjectByID(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-
-	var p models.Project
-	var technologies string
-	err := s.DB.QueryRow("SELECT id, title, description, technologies, project_url, image_url FROM projects WHERE id = ?", id).Scan(&p.ID, &p.Title, &p.Description, &technologies, &p.ProjectURL, &p.ImageURL)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			respondWithError(w, http.StatusNotFound, "Project not found")
-		} else {
-			respondWithError(w, http.StatusInternalServerError, "Failed to query project")
-		}
-		return
-	}
-	p.Technologies = technologies
-
-	respondWithJSON(w, http.StatusOK, p)
+func (s *Server) GetAllRedirects(w http.ResponseWriter, _ *http.Request) {
+	respondWithJSON(w, http.StatusOK, s.Manifest.Redirects())
 }
 
-func (s *Server) GetAllDemos(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.DB.Query("SELECT id, title, description, entry_file_path FROM demos")
-	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Failed to query demos")
-		return
-	}
-	defer rows.Close()
-
-	demos := []models.Demo{}
-	for rows.Next() {
-		var d models.Demo
-		if err := rows.Scan(&d.ID, &d.Title, &d.Description, &d.EntryFilePath); err != nil {
-			respondWithError(w, http.StatusInternalServerError, "Failed to scan demo")
-			return
-		}
-		demos = append(demos, d)
-	}
-
-	respondWithJSON(w, http.StatusOK, demos)
-}
-
-func (s *Server) GetDemoByID(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-
-	var d models.Demo
-	err := s.DB.QueryRow("SELECT id, title, description, entry_file_path FROM demos WHERE id = ?", id).Scan(&d.ID, &d.Title, &d.Description, &d.EntryFilePath)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			respondWithError(w, http.StatusNotFound, "Demo not found")
-		} else {
-			respondWithError(w, http.StatusInternalServerError, "Failed to query demo")
-		}
+func (s *Server) HandleRedirect(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	redir, ok := s.Manifest.RedirectBySlug(slug)
+	if !ok {
+		http.NotFound(w, r)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, d)
+	if redir.Track && s.DB != nil {
+		if err := s.DB.RecordRedirectHit(r.Context(), redir.Slug); err != nil {
+			log.Printf("Failed to record hit for redirect %q: %v", redir.Slug, err)
+		}
+	}
+
+	http.Redirect(w, r, redir.Target, redir.Status)
 }
 
-type ContactFormPayload struct {
-	Name    string `json:"name"`
-	Email   string `json:"email"`
-	Message string `json:"message"`
+// ServeDemoAsset serves static/WASM/WebGPU bundles from DEMOS_DIR/<asset_dir>
+// at /play/{slug}/*, applying COOP/COEP headers only when required by the manifest.
+func (s *Server) ServeDemoAsset(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	project, ok := s.Manifest.ProjectBySlug(slug)
+	if !ok || project.Demo == nil || project.Demo.Kind == models.DemoKindExternal {
+		http.NotFound(w, r)
+		return
+	}
+
+	basePath := "/play/" + slug
+	if r.URL.Path == basePath {
+		http.Redirect(w, r, basePath+"/", http.StatusMovedPermanently)
+		return
+	}
+
+	if project.Demo.CrossOriginIsolated {
+		setCrossOriginIsolationHeaders(w)
+	}
+
+	demoRoot := filepath.Join(s.DemosDir, filepath.FromSlash(project.Demo.AssetDir))
+	fileServer := http.StripPrefix(basePath, http.FileServer(http.Dir(demoRoot)))
+	fileServer.ServeHTTP(w, r)
 }
 
 func (s *Server) HandleContact(w http.ResponseWriter, r *http.Request) {
-	var payload ContactFormPayload
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10) // 16 KB limit
+
+	var payload models.ContactFormPayload
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		respondWithError(w, http.StatusBadRequest, "Invalid request payload")
 		return
 	}
 
-	// For now, just log the submission.
-	// In a real application, you'd send an email or save it to the DB.
-	log.Printf("Contact form submission: Name=%s, Email=%s, Message=%s", payload.Name, payload.Email, payload.Message)
+	name := strings.TrimSpace(payload.Name)
+	email := strings.TrimSpace(payload.Email)
+	message := strings.TrimSpace(payload.Message)
+
+	if name == "" || email == "" || message == "" {
+		respondWithError(w, http.StatusBadRequest, "Name, email, and message are required")
+		return
+	}
+	if !strings.Contains(email, "@") || len(name) > 120 || len(email) > 254 || len(message) > 5000 {
+		respondWithError(w, http.StatusBadRequest, "Invalid field format or length")
+		return
+	}
+
+	if s.DB != nil {
+		if err := s.DB.SaveContactMessage(r.Context(), name, email, message); err != nil {
+			log.Printf("Failed to save contact message: %v", err)
+			respondWithError(w, http.StatusInternalServerError, "Failed to save contact submission")
+			return
+		}
+	}
 
 	respondWithJSON(w, http.StatusOK, map[string]string{"message": "Contact form submitted successfully"})
+}
+
+// SPAHandler serves the built SvelteKit static assets when present and falls back
+// to index.html for client-side routes.
+func (s *Server) SPAHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.StaticDir == "" {
+			http.NotFound(w, r)
+			return
+		}
+
+		indexPath := filepath.Join(s.StaticDir, "index.html")
+		if _, err := os.Stat(indexPath); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		reqPath := strings.TrimPrefix(filepath.Clean("/"+r.URL.Path), string(filepath.Separator))
+		if reqPath != "" && reqPath != "." {
+			candidate := filepath.Join(s.StaticDir, reqPath)
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+				http.ServeFile(w, r, candidate)
+				return
+			}
+		}
+
+		http.ServeFile(w, r, indexPath)
+	})
 }

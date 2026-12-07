@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "biassio.com Site & Project/Demo Manifest",
+  "description": "Single source of truth for site metadata, unified projects/demos, and short redirects.",
+  "type": "object",
+  "required": ["site", "projects", "redirects"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "site": {
+      "type": "object",
+      "required": ["name", "author", "tagline"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "author": { "type": "string", "minLength": 1 },
+        "tagline": { "type": "string" },
+        "bio": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "url"],
+            "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string", "minLength": 1 },
+              "url": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slug", "title", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "slug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "title": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "repo_url": { "type": "string" },
+          "live_url": { "type": "string" },
+          "featured": { "type": "boolean" },
+          "demo": {
+            "type": "object",
+            "description": "Optional interactive demo runtime hosted at /play/<slug>/ or externally.",
+            "required": ["kind", "entry", "display"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["static", "wasm", "webgpu", "fullstack", "external"]
+              },
+              "asset_dir": {
+                "type": "string",
+                "description": "Subdirectory under DEMOS_DIR (required for non-external demos)."
+              },
+              "entry": {
+                "type": "string",
+                "description": "Entry HTML path inside asset_dir (e.g. index.html), or full URL when kind is external."
+              },
+              "display": {
+                "type": "string",
+                "enum": ["embed", "standalone"],
+                "description": "embed renders inside /projects/<slug> with a fullscreen button; standalone launches directly at /play/<slug>/ (recommended for WebGPU / COOP+COEP WASM)."
+              },
+              "cross_origin_isolated": {
+                "type": "boolean",
+                "default": false,
+                "description": "Attach COOP/COEP headers on /play/<slug>/* (required for SharedArrayBuffer / WASM threads)."
+              },
+              "capabilities": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["wasm", "wasm-threads", "webgpu", "webgl", "websocket", "isolated-db"]
+                }
+              },
+              "backend_api": {
+                "type": "boolean",
+                "default": false,
+                "description": "Whether this demo exposes Go API routes under /api/demos/<slug>/*."
+              },
+              "isolated_db": {
+                "type": "boolean",
+                "default": false,
+                "description": "Whether this demo gets an isolated SQLite DB at <DATA_DIR>/demos/<slug>.db."
+              }
+            }
+          }
+        }
+      }
+    },
+    "redirects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slug", "target"],
+        "additionalProperties": false,
+        "properties": {
+          "slug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "target": { "type": "string", "minLength": 1 },
+          "status": {
+            "type": "integer",
+            "enum": [301, 302, 307, 308],
+            "default": 302
+          },
+          "description": { "type": "string" },
+          "track": { "type": "boolean", "default": true }
+        }
+      }
+    }
+  }
+}

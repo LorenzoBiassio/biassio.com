@@ -1,0 +1,51 @@
+{
+  "$schema": "./manifest.schema.json",
+  "site": {
+    "name": "biassio.com",
+    "author": "Lorenzo Biassio",
+    "tagline": "Personal hub for software projects, WASM/WebGPU demos, and experiments.",
+    "bio": [
+      "Welcome to my corner of the web—a place to host projects, interactive tech demos, and quick links to things I'm building.",
+      "Powered by a Go backend and SvelteKit frontend running on an OCI VM, designed to serve both client-side WASM/WebGPU demos and backend-driven experiments with isolated SQLite databases."
+    ],
+    "links": [
+      { "label": "GitHub", "url": "/go/github" }
+    ]
+  },
+  "projects": [
+    {
+      "slug": "biassio-com",
+      "title": "biassio.com",
+      "description": "This personal website and demo host. Built with a Go backend, SvelteKit frontend, manifest-driven routing, per-demo COOP/COEP headers, and isolated SQLite databases on an OCI VM.",
+      "tags": ["Go", "SvelteKit", "SQLite", "WASM", "WebGPU"],
+      "repo_url": "https://github.com/your-username/biassio.com",
+      "live_url": "https://biassio.com",
+      "featured": true
+    },
+    {
+      "slug": "hello-world",
+      "title": "Hello World Playground",
+      "description": "A minimal interactive demo served through the Go /play/{slug} host to verify manifest-driven asset serving.",
+      "tags": ["HTML", "CSS"],
+      "demo": {
+        "kind": "static",
+        "asset_dir": "hello-world",
+        "entry": "index.html",
+        "display": "embed",
+        "cross_origin_isolated": false,
+        "capabilities": [],
+        "backend_api": false,
+        "isolated_db": false
+      }
+    }
+  ],
+  "redirects": [
+    {
+      "slug": "github",
+      "target": "https://github.com/your-username",
+      "status": 302,
+      "description": "GitHub profile (update with your username)",
+      "track": true
+    }
+  ]
+}

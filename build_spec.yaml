@@ -1,0 +1,80 @@
+version: 0.1
+component: build
+timeoutInSeconds: 1800
+shell: bash
+
+env:
+  variables:
+    GO_VERSION: "1.24.3"
+    NODE_VERSION: "22.14.0"
+
+steps:
+  - type: Command
+    name: "Install Go and Node.js toolchains"
+    command: |
+      set -euo pipefail
+      mkdir -p /tmp/tools
+
+      # Install Go (linux/amd64)
+      curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" -o /tmp/tools/go.tar.gz
+      rm -rf /usr/local/go
+      tar -C /usr/local -xzf /tmp/tools/go.tar.gz
+
+      # Install Node.js (linux/x64)
+      curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" -o /tmp/tools/node.tar.xz
+      rm -rf /usr/local/node
+      mkdir -p /usr/local/node
+      tar -C /usr/local/node --strip-components=1 -xJf /tmp/tools/node.tar.xz
+
+      export PATH="/usr/local/go/bin:/usr/local/node/bin:$PATH"
+      go version
+      node -v
+      npm -v
+
+  - type: Command
+    name: "Build SvelteKit static SPA"
+    command: |
+      set -euo pipefail
+      export PATH="/usr/local/node/bin:$PATH"
+      cd "${OCI_PRIMARY_SOURCE_DIR}/frontend"
+      npm ci
+      npm run build
+
+  - type: Command
+    name: "Test and build Go backend (linux/amd64)"
+    command: |
+      set -euo pipefail
+      export PATH="/usr/local/go/bin:$PATH"
+      mkdir -p "${OCI_PRIMARY_SOURCE_DIR}/dist"
+      cd "${OCI_PRIMARY_SOURCE_DIR}/backend"
+      if [ ! -f go.sum ]; then
+        go mod tidy
+      else
+        go mod download
+      fi
+      CGO_ENABLED=0 go test ./...
+      CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "${OCI_PRIMARY_SOURCE_DIR}/dist/biassio-server" .
+
+  - type: Command
+    name: "Package release archive"
+    command: |
+      set -euo pipefail
+      STAGE_DIR="${OCI_PRIMARY_SOURCE_DIR}/dist/stage"
+      rm -rf "${STAGE_DIR}"
+      mkdir -p "${STAGE_DIR}/deploy"
+
+      cp "${OCI_PRIMARY_SOURCE_DIR}/dist/biassio-server" "${STAGE_DIR}/biassio-server"
+      chmod +x "${STAGE_DIR}/biassio-server"
+      cp -R "${OCI_PRIMARY_SOURCE_DIR}/content" "${STAGE_DIR}/content"
+      cp -R "${OCI_PRIMARY_SOURCE_DIR}/demos" "${STAGE_DIR}/demos"
+      cp -R "${OCI_PRIMARY_SOURCE_DIR}/frontend/build" "${STAGE_DIR}/static"
+      cp "${OCI_PRIMARY_SOURCE_DIR}/deploy/biassio.service" "${STAGE_DIR}/deploy/biassio.service"
+      cp "${OCI_PRIMARY_SOURCE_DIR}/deploy/Caddyfile" "${STAGE_DIR}/deploy/Caddyfile"
+
+      tar -C "${STAGE_DIR}" -czf "${OCI_PRIMARY_SOURCE_DIR}/dist/biassio-release.tar.gz" .
+      ls -lh "${OCI_PRIMARY_SOURCE_DIR}/dist/biassio-release.tar.gz"
+
+outputArtifacts:
+  - name: biassio_release
+    type: BINARY
+    location: ${OCI_PRIMARY_SOURCE_DIR}/dist/biassio-release.tar.gz

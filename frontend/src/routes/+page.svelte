@@ -1,40 +1,55 @@
+<script>
+	let { data } = $props();
+</script>
+
 <svelte:head>
-  <title>About Me - Portfolio</title>
-  <meta name="description" content="Personal portfolio and hub for my projects and demos." />
+	<title>{data.site.name} — About</title>
+	<meta name="description" content={data.site.tagline} />
 </svelte:head>
 
-<section>
-  <h1>About Me</h1>
-  <p>
-    Welcome to my digital space! I am a passionate software engineer with a love for building elegant and efficient solutions.
-  </p>
-  <p>
-    This website serves as a central hub for my projects, experiments, and thoughts related to technology and beyond. It is built with Go on the backend and SvelteKit on the frontend, a combination I chose to demonstrate a modern, decoupled web architecture.
-  </p>
-  <p>
-    Feel free to explore my <a href="/projects">projects</a> or check out some live <a href="/demos">demos</a>. If you'd like to get in touch, please visit the <a href="/contact">contact page</a>.
-  </p>
+<section class="about">
+	<h1>{data.site.author}</h1>
+	<p class="tagline">{data.site.tagline}</p>
+
+	{#each data.site.bio as paragraph}
+		<p>{paragraph}</p>
+	{/each}
+
+	<div class="actions">
+		<a href="/projects" class="btn">Explore Projects &amp; Demos &rarr;</a>
+		{#each data.site.links as link}
+			<a
+				href={link.url}
+				class="btn secondary"
+				target={link.url.startsWith('http') || link.url.startsWith('/go/') ? '_blank' : undefined}
+				rel="noopener noreferrer"
+			>
+				{link.label} &nearr;
+			</a>
+		{/each}
+	</div>
 </section>
 
 <style>
-  h1 {
-    color: #0070f3;
-    border-bottom: 2px solid #eaeaea;
-    padding-bottom: 0.5rem;
-    margin-bottom: 1.5rem;
-  }
+	.about {
+		max-width: 720px;
+	}
 
-  p {
-    line-height: 1.7;
-    margin-bottom: 1rem;
-  }
+	.tagline {
+		font-size: 1.15rem;
+		color: var(--text-muted);
+		margin-bottom: 1.5rem;
+	}
 
-  a {
-    color: #0070f3;
-    text-decoration: none;
-  }
+	p {
+		line-height: 1.75;
+		margin-bottom: 1rem;
+	}
 
-  a:hover {
-    text-decoration: underline;
-  }
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		margin-top: 2rem;
+	}
 </style>

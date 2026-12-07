@@ -1,0 +1,79 @@
+version: 0.1
+component: command
+timeoutInSeconds: 600
+runAs: root
+shell: bash
+
+env:
+  variables:
+    APP_DIR: "/opt/biassio"
+    DATA_DIR: "/var/lib/biassio/data"
+    STAGING_DIR: "/tmp/biassio-staging"
+
+files:
+  - source: /
+    destination: /tmp/biassio-staging
+
+steps:
+  - type: Command
+    name: "Extract release and swap current symlink"
+    command: |
+      set -euo pipefail
+
+      ARCHIVE=$(find "${STAGING_DIR}" -maxdepth 3 -type f -name "*.tar.gz" | head -n 1)
+      if [ -z "${ARCHIVE}" ]; then
+        echo "No release .tar.gz archive found in ${STAGING_DIR}" >&2
+        ls -la "${STAGING_DIR}" >&2
+        exit 1
+      fi
+
+      RELEASE_ID="$(date -u +%Y%m%dT%H%M%SZ)"
+      RELEASE_DIR="${APP_DIR}/releases/${RELEASE_ID}"
+      PREVIOUS_TARGET="$(readlink -f "${APP_DIR}/current" 2>/dev/null || true)"
+
+      mkdir -p "${RELEASE_DIR}" "${DATA_DIR}"
+      tar -xzf "${ARCHIVE}" -C "${RELEASE_DIR}"
+      chown -R biassio:biassio "${RELEASE_DIR}" "${DATA_DIR}"
+
+      # Install or update systemd unit and Caddyfile
+      install -m 0644 "${RELEASE_DIR}/deploy/biassio.service" /etc/systemd/system/biassio.service
+      if [ -d /etc/caddy ]; then
+        install -m 0644 "${RELEASE_DIR}/deploy/Caddyfile" /etc/caddy/Caddyfile
+      fi
+
+      # Atomic symlink swap
+      ln -sfn "${RELEASE_DIR}" "${APP_DIR}/current"
+
+      systemctl daemon-reload
+      systemctl enable biassio.service
+      systemctl restart biassio.service
+
+      # Verify health; roll back automatically if unhealthy
+      HEALTHY=0
+      for _ in $(seq 1 15); do
+        if curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+          HEALTHY=1
+          break
+        fi
+        sleep 1
+      done
+
+      if [ "${HEALTHY}" -ne 1 ]; then
+        echo "Health check failed! Rolling back..." >&2
+        journalctl -u biassio.service -n 40 --no-pager >&2 || true
+        if [ -n "${PREVIOUS_TARGET}" ] && [ -d "${PREVIOUS_TARGET}" ]; then
+          ln -sfn "${PREVIOUS_TARGET}" "${APP_DIR}/current"
+          systemctl restart biassio.service
+        fi
+        exit 1
+      fi
+
+      if systemctl is-active --quiet caddy; then
+        systemctl reload caddy
+      fi
+
+      # Clean up staging and keep only the 5 most recent releases
+      rm -rf "${STAGING_DIR}"
+      ls -1dt "${APP_DIR}/releases"/* 2>/dev/null | tail -n +6 | xargs -r rm -rf
+
+      echo "Deployed release ${RELEASE_ID} successfully."

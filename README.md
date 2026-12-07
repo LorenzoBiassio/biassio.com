@@ -1,62 +1,47 @@
-# Personal Portfolio Website
+# biassio.com
 
-This repository contains the source code for a personal portfolio website, built with a modern, decoupled architecture. It features a Go backend API that serves data from an SQLite database, and a SvelteKit frontend that consumes the API.
+Personal website, unified projects & interactive tech demos host (WASM, WebGPU, and Go-backed), and short-link redirector—built with Go + SvelteKit for an OCI VM.
 
-## Core Architecture
+## Architecture
 
-The project is split into two distinct and decoupled sub-projects:
-
--   **`/backend`**: A self-contained Go application that provides and manages data via a RESTful API. It is stateful, as it directly manages the `portfolio.db` SQLite database file.
--   **`/frontend`**: A pure Single Page Application (SPA) built with SvelteKit. Its only job is to present the UI and consume data from the backend API. It is entirely stateless and built to be deployed as a static site.
-
-This separation ensures that development on either part can happen independently and that each component is optimized for its specific role.
+- **`/content/manifest.json`**: Git-tracked single source of truth for site metadata, unified projects/demos, and `/go/{slug}` redirects (validated at startup against the schema in `content/manifest.schema.json`).
+- **`/demos/<asset_dir>/`**: Static/WASM/WebGPU demo bundles served by Go at `/play/{slug}/*`, with per-demo `COOP`/`COEP` headers when `cross_origin_isolated: true`.
+- **`/backend`**: Go HTTP server (`chi` + pure-Go `modernc.org/sqlite`) that:
+  - Serves `/api/*` from the manifest and `data/site.db`
+  - Serves `/go/{slug}` redirects (with optional hit tracking in `data/site.db`)
+  - Serves `/play/{slug}/*` demo bundles (with `.wasm` MIME type and optional COOP/COEP)
+  - Manages isolated per-demo SQLite databases at `data/demos/{slug}.db` (`WAL` mode)
+  - Serves the built SvelteKit SPA (`frontend/build`) on the same origin in production
+- **`/frontend`**: SvelteKit 2 / Svelte 5 SPA built with `@sveltejs/adapter-static` (`fallback: 'index.html'`). In dev, Vite proxies `/api`, `/play`, and `/go` to `http://localhost:8080`.
 
 ## Prerequisites
 
-To run this project locally, you will need:
+- Go 1.24+
+- Node.js 20+
 
--   [Go](https://go.dev/doc/install) (version 1.21 or later recommended)
--   [Node.js](https://nodejs.org/en/download/) (version 18 or later recommended)
+## Local Development
 
-## Development Setup
+```bash
+# Terminal 1 — Backend
+cd backend
+go mod tidy
+go run main.go
 
-You will need to run two separate terminal sessions for the backend and frontend.
+# Terminal 2 — Frontend
+cd frontend
+npm install
+npm run dev
+```
 
-### Backend Setup
+Open `http://localhost:5173`. All API, redirect, and demo requests proxy to Go on `:8080`.
 
-1.  **Navigate to the backend directory:**
-    ```bash
-    cd backend
-    ```
+## Environment Variables (Backend)
 
-2.  **Tidy dependencies:**
-    This will download the necessary Go modules (like Chi router).
-    ```bash
-    go mod tidy
-    ```
-
-3.  **Run the server:**
-    ```bash
-    go run main.go
-    ```
-
-    The backend server will start on `http://localhost:8080`. The first time you run it, it will create a `portfolio.db` file and seed it with sample data for one project and one demo.
-
-### Frontend Setup
-
-1.  **Navigate to the frontend directory:**
-    ```bash
-    cd frontend
-    ```
-
-2.  **Install dependencies:**
-    ```bash
-    npm install
-    ```
-
-3.  **Run the development server:**
-    ```bash
-    npm run dev
-    ```
-
-    The SvelteKit development server will start, typically on `http://localhost:5173`. You can now open this URL in your browser to see the website. The frontend will make requests to the backend API running on port 8080 to fetch data for the "Projects" and "Demos" pages.
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `PORT` | `8080` | HTTP listen port |
+| `MANIFEST_PATH` | `../content/manifest.json` | Path to manifest file |
+| `DEMOS_DIR` | `../demos` | Root directory for demo bundles |
+| `DATA_DIR` | `./data` | SQLite storage (`site.db` and `demos/<slug>.db`) |
+| `STATIC_DIR` | `../frontend/build` | Built SvelteKit SPA directory |
+| `ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed CORS origins |

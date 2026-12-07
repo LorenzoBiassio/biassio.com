@@ -1,71 +1,39 @@
-
 # Gemini Agent Instructions
 
-This document provides instructions for the Gemini agent on how to interact with the `biassio.com` project.
+This document provides instructions for working with the `biassio.com` project.
 
 ## 1. Project Overview
 
--   **Frameworks**: Go (backend), SvelteKit (frontend)
--   **Database**: SQLite
--   **Package Managers**: Go Modules (`go mod`), npm
+- **Manifest**: `content/manifest.json` (schema: `content/manifest.schema.json`)
+- **Demo Bundles**: `demos/<asset_dir>/`
+- **Backend**: Go (`chi`, pure-Go `modernc.org/sqlite`), serving `/api/*`, `/go/{slug}`, `/play/{slug}/*`, and the built SvelteKit SPA
+- **Frontend**: SvelteKit 2 + Svelte 5 (`@sveltejs/adapter-static` SPA fallback)
 
-## 2. File Paths
+## 2. Key File Paths
 
--   **Backend Root**: `C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/backend`
--   **Frontend Root**: `C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/frontend`
--   **Backend Main File**: `C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/backend/main.go`
--   **Frontend Main Layout**: `C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/frontend/src/routes/+layout.svelte`
--   **Frontend Home Page**: `C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/frontend/src/routes/+page.svelte`
--   **API Handlers**: `C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/backend/api/handlers.go`
--   **Database Initialization**: `C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/backend/database/database.go`
+- **Manifest**: `content/manifest.json`
+- **Backend Entrypoint**: `backend/main.go`
+- **Manifest Loader**: `backend/manifest/loader.go`
+- **SQLite Manager**: `backend/database/manager.go`
+- **API Handlers**: `backend/api/handlers.go`
+- **Frontend Layout**: `frontend/src/routes/+layout.svelte`
+- **Unified Projects & Demos**: `frontend/src/routes/projects/+page.svelte` and `frontend/src/routes/projects/[slug]/+page.svelte`
 
 ## 3. Common Commands
 
-### 3.1. Backend
+### Backend
+```bash
+cd backend && go mod tidy && go test ./... && go run main.go
+```
 
--   **Run development server**:
-    ```bash
-    cd C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/backend && go run main.go
-    ```
--   **Tidy dependencies**:
-    ```bash
-    cd C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/backend && go mod tidy
-    ```
+### Frontend
+```bash
+cd frontend && npm install && npm run dev
+cd frontend && npm run build
+```
 
-### 3.2. Frontend
+## 4. Adding a Project, Demo, or Redirect
 
--   **Run development server**:
-    ```bash
-    cd C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/frontend && npm run dev
-    ```
--   **Install dependencies**:
-    ```bash
-    cd C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/frontend && npm install
-    ```
--   **Build for production**:
-    ```bash
-    cd C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/frontend && npm run build
-    ```
-
-## 4. Testing and Validation
-
-### 4.1. Backend
-
--   The backend has no automated tests yet. To validate changes, manually test the API endpoints using a tool like `curl` or by running the frontend and observing its behavior.
-
-### 4.2. Frontend
-
--   The frontend has no automated tests yet. To validate changes, run the development server and manually test the UI in a browser.
-
-## 5. Agent Workflow Example
-
-**Request**: Add a new project to the portfolio.
-
-1.  **Analyze**: Understand that a new project needs to be added to the database.
-2.  **Plan**:
-    -   Modify the `database/database.go` file to add the new project to the `SeedDatabase` function.
-3.  **Implement**:
-    -   Use the `replace` tool to add the new project data to the `SeedDatabase` function in `C:/Users/lorenzo/Documents/_Pessoal/Software/biassio.com/backend/database/database.go`.
-4.  **Verify**:
-    -   Run the backend server.
-    -   Use `curl` or a browser to check the `http://localhost:8080/api/projects` endpoint to confirm the new project is present.
+1. Edit `content/manifest.json`.
+2. If adding a self-hosted demo (`static`, `wasm`, `webgpu`, `fullstack`), place its build output in `demos/<asset_dir>/` and set `demo.cross_origin_isolated: true` + `demo.display: "standalone"` when `SharedArrayBuffer` / WASM threads or full-viewport WebGPU is needed.
+3. If the demo needs isolated persistence, set `demo.isolated_db: true` and open its database via `server.DB.DemoDB(slug)`.

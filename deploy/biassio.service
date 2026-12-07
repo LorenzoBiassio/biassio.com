@@ -1,0 +1,32 @@
+[Unit]
+Description=biassio.com Go Web Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=biassio
+Group=biassio
+WorkingDirectory=/opt/biassio/current
+ExecStart=/opt/biassio/current/biassio-server
+
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=MANIFEST_PATH=/opt/biassio/current/content/manifest.json
+Environment=DEMOS_DIR=/opt/biassio/current/demos
+Environment=DATA_DIR=/var/lib/biassio/data
+Environment=STATIC_DIR=/opt/biassio/current/static
+Environment=ALLOWED_ORIGINS=https://biassio.com,https://www.biassio.com
+
+Restart=on-failure
+RestartSec=3
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/biassio/data
+
+[Install]
+WantedBy=multi-user.target

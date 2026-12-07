@@ -1,0 +1,10 @@
+www.biassio.com {
+	redir https://biassio.com{uri} permanent
+}
+
+biassio.com {
+	encode zstd gzip
+
+	# Reverse proxy to the local Go server; Go owns per-demo COOP/COEP headers on /play/*
+	reverse_proxy 127.0.0.1:8080
+}

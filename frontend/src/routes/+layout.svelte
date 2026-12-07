@@ -1,67 +1,83 @@
 <script>
-  import '../styles/main.css';
+	import '../styles/main.css';
+
+	let { data, children } = $props();
 </script>
 
 <header>
-  <nav>
-    <a href="/">About</a>
-    <a href="/projects">Projects</a>
-    <a href="/demos">Demos</a>
-    <a href="/contact">Contact</a>
-  </nav>
+	<div class="header-inner">
+		<a href="/" class="brand">{data.site.name}</a>
+		<nav>
+			<a href="/">About</a>
+			<a href="/projects">Projects</a>
+			<a href="/contact">Contact</a>
+		</nav>
+	</div>
 </header>
 
 <main>
-  <slot />
+	{@render children()}
 </main>
 
 <footer>
-  <p>&copy; 2025 Your Name Here. All rights reserved.</p>
+	<p>&copy; {new Date().getFullYear()} {data.site.author}. All rights reserved.</p>
 </footer>
 
 <style>
-  :global(body) {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
-    background-color: #f8f8f8;
-    color: #333;
-  }
+	header {
+		padding: 1.1rem 2rem;
+		background-color: var(--surface);
+		border-bottom: 1px solid var(--border);
+		box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+	}
 
-  header {
-    padding: 1.5rem 2rem;
-    background-color: white;
-    border-bottom: 1px solid #eaeaea;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-  }
+	.header-inner {
+		max-width: 1080px;
+		margin: 0 auto;
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 1rem;
+	}
 
-  nav {
-    display: flex;
-    justify-content: center;
-    gap: 2rem;
-  }
+	.brand {
+		font-weight: 700;
+		font-size: 1.05rem;
+		color: var(--text);
+	}
 
-  nav a {
-    text-decoration: none;
-    color: #555;
-    font-weight: 500;
-    transition: color 0.2s;
-  }
+	.brand:hover {
+		color: var(--accent);
+		text-decoration: none;
+	}
 
-  nav a:hover {
-    color: #0070f3;
-  }
+	nav {
+		display: flex;
+		gap: 1.75rem;
+	}
 
-  main {
-    max-width: 800px;
-    margin: 2rem auto;
-    padding: 0 2rem;
-  }
+	nav a {
+		color: var(--text-muted);
+		font-weight: 500;
+		transition: color 0.15s ease;
+	}
 
-  footer {
-    text-align: center;
-    margin-top: 4rem;
-    padding: 2rem;
-    color: #777;
-    font-size: 0.9rem;
-  }
+	nav a:hover {
+		color: var(--accent);
+		text-decoration: none;
+	}
+
+	main {
+		max-width: 1080px;
+		margin: 2rem auto;
+		padding: 0 2rem;
+	}
+
+	footer {
+		text-align: center;
+		margin-top: 4rem;
+		padding: 2rem;
+		color: var(--text-muted);
+		font-size: 0.9rem;
+	}
 </style>
